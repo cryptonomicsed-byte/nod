@@ -280,7 +280,7 @@ test(
       await personal.initialize({ workers: false });
 
       await t.test(
-        'default schedules are created once when their app connects and can run',
+        'the default brief starts once when an app connects, and the alert only when the owner turns it on',
         async () => {
           const { validateScheduledInstructions } =
             await import('../src/server/owner-instructions.ts');
@@ -342,23 +342,44 @@ test(
           assert.deepEqual(await defaults(), []);
           assert.equal((await request('DELETE', `/api/schedules/${own.id}`)).statusCode, 200);
 
+          await db.pool.query("INSERT INTO schedule_defaults(owner_id,key) VALUES($1,'existing')", [
+            ownerId,
+          ]);
           await defaulted.ensureDefaultSchedules();
-          assert.deepEqual(
-            (await defaults()).map((row) => row.default_key),
-            ['morning-brief'],
+          assert.deepEqual(await defaults(), []);
+          await db.pool.query(
+            "DELETE FROM schedule_defaults WHERE owner_id=$1 AND key='existing'",
+            [ownerId],
           );
-          assert.equal(said.length, 1);
 
           watched.set(gmail, 'synthetic-marker');
           connections = [...connections, { slug: 'gmail', name: 'Gmail', connectionId: gmail }];
           await defaulted.ensureDefaultSchedules();
           await defaulted.ensureDefaultSchedules();
+          const brief = await defaults();
+          assert.deepEqual(
+            brief.map((row) => row.default_key),
+            ['morning-brief'],
+          );
+          assert.equal(said.length, 1);
+
+          const defaultsApp = Fastify();
+          defaulted.registerRoutes(defaultsApp);
+          const turnOn = await defaultsApp.inject({
+            method: 'POST',
+            url: '/api/schedules/defaults/important-email-alert',
+          });
+          assert.equal(turnOn.statusCode, 200, turnOn.body);
+          await defaultsApp.inject({
+            method: 'POST',
+            url: '/api/schedules/defaults/important-email-alert',
+          });
           const created = await defaults();
           assert.deepEqual(
             created.map((row) => row.default_key),
             ['important-email-alert', 'morning-brief'],
           );
-          assert.equal(said.length, 2);
+          assert.equal(said.length, 1);
           assert.deepEqual(created[0]!.watch, [gmail]);
           assert.equal(created[1]!.watch, null);
           for (const row of created) {
@@ -371,7 +392,7 @@ test(
             assert.equal((await request('DELETE', `/api/schedules/${row.id}`)).statusCode, 200);
           await defaulted.ensureDefaultSchedules();
           assert.deepEqual(await defaults(), []);
-          assert.equal(said.length, 2);
+          assert.equal(said.length, 1);
           watched.delete(gmail);
         },
       );

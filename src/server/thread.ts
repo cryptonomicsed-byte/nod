@@ -11,6 +11,7 @@ import {
   type ScheduleRunPresentation,
   withPictures,
 } from '../shared/presentation.ts';
+import type { DefaultScheduleKey } from '../shared/default-schedules.ts';
 import {
   answerChoicesSchema,
   choiceAnswerText,
@@ -321,6 +322,7 @@ export interface ThreadDependencies {
   spendingLimit?: () => Promise<{ monthlyUsd: number } | null>;
   checkIn?: (sessionId: string, turnId: string) => Promise<RuntimeContext['checkIn']>;
   scheduleCache?: (turnId: string) => Promise<RuntimeContext['scheduleCache']>;
+  scheduleDefault?: (turnId: string) => Promise<DefaultScheduleKey | undefined>;
   skipTurn?: (sourceId: string) => Promise<boolean>;
   accountProfile?: () => Promise<RuntimeContext['account']>;
   connectedApps?: () => Promise<NonNullable<RuntimeContext['connectedApps']>>;
@@ -2253,6 +2255,10 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
   const work = dependencies.analytics
     ? await analyticsWork(turn).catch(() => undefined)
     : undefined;
+  const scheduleDefault =
+    work && turn.source === 'schedule'
+      ? await dependencies.scheduleDefault?.(turn.id as string).catch(() => undefined)
+      : undefined;
   const analyticsProperties = {
     ...work,
     ...(dependencies.taskClassification ? { task_taxonomy_version: 1 as const } : {}),
@@ -3348,6 +3354,7 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
                 : outcome,
           duration_ms: Math.max(0, Date.now() - startedAt),
           queue_duration_ms: Math.max(0, startedAt - new Date(turn.created_at).getTime()),
+          ...(scheduleDefault ? { schedule_default: scheduleDefault } : {}),
           ...(waitingReason ? { waiting_reason: waitingReason } : {}),
           ...(outcome === 'failed'
             ? {

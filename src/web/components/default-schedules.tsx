@@ -5,6 +5,7 @@ import {
   type DefaultScheduleState,
 } from '../../shared/default-schedules';
 import { usePageData } from '../hooks/use-page-data';
+import { captureAnalytics } from '../lib/analytics';
 import { errorMessage, post } from '../lib/api';
 import { navigate } from '../lib/navigation';
 import { Button } from './ui';
@@ -33,7 +34,17 @@ export function DefaultSchedules({ onCreated }: { onCreated(): void }) {
               <p>{waiting ? `${item.needs} ${item.does}` : item.does}</p>
             </div>
             {waiting ? (
-              <Button size="sm" variant="secondary" onClick={() => navigate('/apps')}>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  captureAnalytics('default_schedule_action', {
+                    default_key: key,
+                    action: 'connect',
+                  });
+                  navigate('/apps');
+                }}
+              >
                 {item.email ? 'Connect email' : 'Connect an app'}
               </Button>
             ) : (
@@ -43,6 +54,10 @@ export function DefaultSchedules({ onCreated }: { onCreated(): void }) {
                   setError('');
                   try {
                     await post(`/api/schedules/defaults/${key}`);
+                    captureAnalytics('default_schedule_action', {
+                      default_key: key,
+                      action: 'turn_on',
+                    });
                     await states.refresh();
                     onCreated();
                   } catch (failure) {

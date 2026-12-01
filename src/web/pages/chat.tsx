@@ -387,9 +387,9 @@ function TaskCards({
     >
       <div className="task-suggestions">
         <p className="task-bubble">
-          I also come with two default schedules, a <strong>morning brief</strong> and an{' '}
-          <strong>important email alert</strong>. They switch on once an app is connected, and you
-          can turn either off.{' '}
+          I also come with two default schedules. A <strong>morning brief</strong> starts once an
+          app is connected, and you can turn on an <strong>important email alert</strong> once your
+          email is.{' '}
           <button type="button" className="sender-app" onClick={() => navigate('/tasks')}>
             <CalendarClock className="sender-app-icon" aria-hidden="true" />
             Check them out

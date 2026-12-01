@@ -32,12 +32,15 @@ Nod uses your time zone, saved from your browser the first time you use Nod. Cha
 
 Nod comes with two schedules of its own, labelled **Default** in **Scheduled**:
 
-- **Important email alert** checks your Gmail or Outlook three times a day, at 9:00, 13:00 and 17:00. It messages you when an email is past due or due within a few days and would cost you if you missed it. It sends at most one message a day unless something is due today, and nothing when no email needs you.
 - **Morning brief** sends up to three things worth knowing from yesterday across your connected apps, every day at 8:00.
+- **Important email alert** checks your Gmail or Outlook three times a day, at 9:00, 13:00 and 17:00. It messages you when an email is past due or due within a few days and would cost you if you missed it. It sends at most one message a day unless something is due today, and nothing when no email needs you.
 
-Each one stays off, and costs nothing, until it has something to read. The alert waits for a connected email account and the brief for any connected app. Until then **Scheduled** shows it as a waiting card with a button to connect. When the app is connected, Nod creates the schedule, turns it on and tells you once in chat. It uses a smaller model from your provider when one is connected.
+Each one costs nothing until it has something to read. Until then **Scheduled** shows it as a waiting card with a button to connect.
 
-If you already have schedules of your own when the app is connected, Nod doesn't turn a default on for you. The card shows **Turn on** instead.
+- **The brief starts for you.** When you connect your first app on a new profile, Nod creates the brief, turns it on and tells you once in chat. It uses a smaller model from your provider when one is connected.
+- **The alert is yours to turn on.** Once your email is connected, its card shows **Turn on**.
+
+On a profile that existed before default schedules, or when you already have schedules of your own, Nod doesn't start either one. Both cards show **Turn on** instead.
 
 A default schedule is an ordinary schedule after that. You can change its timing, instruction or model, pause it or delete it. Nod doesn't create a default again after you delete it.
 

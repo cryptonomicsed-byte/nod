@@ -229,7 +229,11 @@ function scheduleAnalytics(row: ScheduleRow) {
       else if (numeric(day) && weekday === '*') cadence = 'monthly';
     }
   }
-  return { schedule_kind: row.kind, cadence };
+  return {
+    schedule_kind: row.kind,
+    cadence,
+    ...(row.defaultKey ? { default_key: row.defaultKey as DefaultScheduleKey } : {}),
+  };
 }
 
 function runValue(row: RunRow): ScheduleRun {
@@ -298,6 +302,18 @@ export function createSchedules(dependencies: ScheduleDependencies) {
       count: 1,
       from: after,
     })[0]!;
+  }
+
+  async function scheduleDefault(turnId: string) {
+    const row = (
+      await pool.query<{ key: DefaultScheduleKey | null }>(
+        `SELECT s.default_key AS key FROM schedule_runs r
+         JOIN schedules s ON s.id=r.schedule_id AND s.owner_id=r.owner_id
+         WHERE r.turn_id=$1 AND r.owner_id=$2`,
+        [turnId, ownerId],
+      )
+    ).rows[0];
+    return row?.key ?? undefined;
   }
 
   async function scheduleCache(turnId: string): Promise<'short' | 'long' | undefined> {
@@ -685,6 +701,11 @@ export function createSchedules(dependencies: ScheduleDependencies) {
   }
 
   async function initialize(options: { workers?: boolean } = {}) {
+    const fresh = (
+      await pool.query<{ fresh: boolean }>(
+        "SELECT to_regclass('schedule_defaults') IS NULL AS fresh",
+      )
+    ).rows[0]!.fresh;
     await pool.query(`
       CREATE TABLE IF NOT EXISTS schedules (
         id uuid PRIMARY KEY, owner_id text NOT NULL, title text NOT NULL, prompt text NOT NULL,
@@ -739,6 +760,10 @@ export function createSchedules(dependencies: ScheduleDependencies) {
       CREATE INDEX IF NOT EXISTS schedule_runs_schedule ON schedule_runs(owner_id,schedule_id,created_at DESC,id DESC);
       CREATE INDEX IF NOT EXISTS schedule_runs_turn ON schedule_runs(owner_id,turn_id);
     `);
+    if (fresh)
+      await pool.query(
+        "INSERT INTO schedule_defaults(owner_id,key) SELECT DISTINCT owner_id,'existing' FROM messages ON CONFLICT DO NOTHING",
+      );
     await scheduler.createQueue(queue, { retryLimit: 5, retryDelay: 15, retryBackoff: true });
     const schedules = await pool.query<{ id: string }>(
       'SELECT id FROM schedules WHERE owner_id=$1 ORDER BY id',
@@ -1231,7 +1256,12 @@ export function createSchedules(dependencies: ScheduleDependencies) {
     ).rows[0];
   }
 
-  async function create(raw: unknown, provenance?: ScheduleProvenance, shared?: PoolClient) {
+  async function create(
+    raw: unknown,
+    provenance?: ScheduleProvenance,
+    shared?: PoolClient,
+    system = false,
+  ) {
     const input = validateCreate(raw);
     await validateWatch(input.watch, shared);
     const created = await transaction(async (client) => {
@@ -1286,7 +1316,7 @@ export function createSchedules(dependencies: ScheduleDependencies) {
         properties: {
           operation: 'create',
           ...scheduleAnalytics(row),
-          actor: provenance ? 'agent' : 'user',
+          actor: system ? 'system' : provenance ? 'agent' : 'user',
         },
       });
     });
@@ -1318,6 +1348,7 @@ export function createSchedules(dependencies: ScheduleDependencies) {
     client: PoolClient,
     key: DefaultScheduleKey,
     apps: Array<{ connectionId: string }>,
+    system: boolean,
   ) {
     const claim = await client.query(
       'INSERT INTO schedule_defaults(owner_id,key) VALUES($1,$2) ON CONFLICT DO NOTHING',
@@ -1342,13 +1373,19 @@ export function createSchedules(dependencies: ScheduleDependencies) {
       },
       undefined,
       client,
+      system,
     );
     return true;
   }
 
   async function ensureDefaults() {
     if (!dependencies.defaults) return;
-    if (!(await defaultStates()).some((item) => item.state === 'ready')) return;
+    if (
+      !(await defaultStates()).some(
+        (item) => item.state === 'ready' && defaultSchedules[item.key].auto,
+      )
+    )
+      return;
     await inTransaction(async (client) => {
       const threadId = await dependencies.defaults!.thread(client);
       if (!threadId) return;
@@ -1357,25 +1394,21 @@ export function createSchedules(dependencies: ScheduleDependencies) {
         'SELECT 1 FROM schedules WHERE owner_id=$1 AND default_key IS NULL LIMIT 1',
         [ownerId],
       );
-      if (own.rowCount) return;
-      const made: DefaultScheduleKey[] = [];
+      const existing = await client.query(
+        "SELECT 1 FROM schedule_defaults WHERE owner_id=$1 AND key='existing'",
+        [ownerId],
+      );
+      if (own.rowCount || existing.rowCount) return;
       let app: string | undefined;
       for (const item of await defaultStates(client)) {
-        if (item.state !== 'ready' || !(await createDefault(client, item.key, item.apps))) continue;
-        made.push(item.key);
-        if (defaultSchedules[item.key].email || !app) app = item.apps[0]!.name;
+        if (item.state !== 'ready' || !defaultSchedules[item.key].auto) continue;
+        if (await createDefault(client, item.key, item.apps, true)) app = item.apps[0]!.name;
       }
-      if (!made.length) return;
-      const alert = made.includes('important-email-alert');
-      const brief = made.includes('morning-brief');
-      const promise = [
-        ...(alert ? ['flag emails that need you'] : []),
-        ...(brief ? ['send a short brief each morning at 8:00'] : []),
-      ].join(' and ');
+      if (!app) return;
       await dependencies.defaults!.say(
         client,
         threadId,
-        `${app} is connected. I’ll ${promise}. Tell me if you’d rather I didn’t.`,
+        `${app} is connected. I’ll send a short brief each morning at 8:00. Tell me if you’d rather I didn’t.`,
       );
     }, pool);
   }
@@ -1386,7 +1419,7 @@ export function createSchedules(dependencies: ScheduleDependencies) {
       const item = (await defaultStates(client)).find((state) => state.key === key)!;
       if (item.state === 'waiting')
         throw invalid(`Connect ${defaultSchedules[key].email ? 'your email' : 'an app'} first.`);
-      if (item.state === 'ready') await createDefault(client, key, item.apps);
+      if (item.state === 'ready') await createDefault(client, key, item.apps, false);
       return { key, state: 'created' as const };
     }, pool);
   }
@@ -1608,6 +1641,7 @@ export function createSchedules(dependencies: ScheduleDependencies) {
     history,
     registerRoutes,
     ensureDefaults,
+    scheduleDefault,
     validateCreate,
     validateUpdate,
     prepareChange,
