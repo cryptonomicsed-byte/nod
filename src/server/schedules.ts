@@ -32,6 +32,13 @@ import { logFailure } from './failure-log.ts';
 import { ianaTimeZone } from './preferences.ts';
 import { lockKey } from './locks.ts';
 import {
+  defaultScheduleKeys,
+  defaultSchedules,
+  emailApps,
+  type DefaultScheduleKey,
+  type DefaultScheduleState,
+} from '../shared/default-schedules.ts';
+import {
   mergeOwnerInstructions,
   ownerEdit,
   validateInstructionChange,
@@ -77,10 +84,11 @@ const createSchema = timingSchema
     baselineObservation: verifiedObservationSchema.optional(),
     watch: watchSchema.optional(),
     model: modelSelectionInput.optional(),
+    defaultKey: z.enum(defaultScheduleKeys).optional(),
   })
   .strict();
 const updateSchema = createSchema
-  .omit({ kind: true, watch: true, model: true })
+  .omit({ kind: true, watch: true, model: true, defaultKey: true })
   .partial()
   .extend({
     kind: z.enum(['once', 'recurring']).optional(),
@@ -97,7 +105,7 @@ const historySchema = z
   })
   .strict();
 const columns =
-  'id,title,prompt,kind,cron,run_at AS "runAt",time_zone AS "timeZone",enabled,revision,next_run_at AS "nextRun",job_id AS "jobId",authority,baseline_observation AS "baselineObservation",watch,watch_marker AS "watchMarker",model';
+  'id,title,prompt,kind,cron,run_at AS "runAt",time_zone AS "timeZone",enabled,revision,next_run_at AS "nextRun",job_id AS "jobId",authority,baseline_observation AS "baselineObservation",watch,watch_marker AS "watchMarker",model,default_key AS "defaultKey"';
 
 export interface ScheduleDependencies {
   analytics?: CaptureAnalytics;
@@ -115,6 +123,13 @@ export interface ScheduleDependencies {
   clearBrowser?(id: string): Promise<void>;
   retireScheduleConfirmations?(client: PoolClient, id: string, waitForSend: boolean): Promise<void>;
   now?: () => Date;
+  defaults?: {
+    connections(): Promise<Array<{ slug: string; name: string; connectionId: string }>>;
+    timeZone(): Promise<string | null>;
+    model(): ModelSelection | null;
+    thread(client: PoolClient): Promise<string | null>;
+    say(client: PoolClient, threadId: string, text: string): Promise<void>;
+  };
   sessionCosts?(sessionIds: string[]): Promise<Record<string, number | null>>;
   watchable?(connectionIds: string[], client?: PoolClient): Promise<boolean>;
   watchState?(connectionIds: string[]): Promise<string | null>;
@@ -156,6 +171,7 @@ interface ScheduleRow {
   watch: string[] | null;
   watchMarker: string | null;
   model: ModelSelection | null;
+  defaultKey: string | null;
 }
 
 interface ScheduleJob {
@@ -392,8 +408,23 @@ export function createSchedules(dependencies: ScheduleDependencies) {
     note = '',
     missed: Date[] = [],
   ) {
+    const previous = (
+      await client.query<{ at: Date }>(
+        `SELECT r.created_at AS at FROM schedule_runs r ${runTurn}
+         WHERE r.owner_id=$1 AND r.schedule_id=$2 AND u.status='succeeded'
+         ORDER BY r.created_at DESC,r.id DESC LIMIT 1`,
+        [ownerId, row.id],
+      )
+    ).rows[0]?.at;
+    const since = previous
+      ? `\nThe previous completed run of this schedule started at ${previous.toISOString()}.`
+      : '';
+    const observed =
+      row.baselineObservation || row.watch
+        ? '\nThis schedule keeps a saved observation. After checking the source and before any message, call nod schedule_record_observation; it returns the previous one. In value, keep each item the owner was told about with its deadline or status, and drop items that are handled. Send only items that are new or have materially changed since the previous observation; an item that is now handled is dropped without a message.'
+        : '';
     const turnId = await enqueueTurn(
-      `Scheduled task: ${row.title}\n${row.prompt}\nDo this run now; the schedule already decided its timing. Deliver what this schedule asks for in this run, even when an earlier message covered the same ground. When it asks for nothing to be sent, message the owner only about a useful result, a problem or a necessary question.${note}`,
+      `Scheduled task: ${row.title}\n${row.prompt}\nDo this run now; the schedule already decided its timing. Deliver what this schedule asks for in this run. A requested digest, briefing or reminder is due even when an earlier message covered the same ground. When the schedule says to skip what it already told the owner, compare with its earlier messages and stay quiet when nothing changed. When it asks for nothing to be sent, message the owner only about a useful result, a problem or a necessary question.${since}${observed}${note}`,
       {
         sourceId: `schedule:${row.id}:${jobId}`,
         source: 'schedule',
@@ -665,6 +696,11 @@ export function createSchedules(dependencies: ScheduleDependencies) {
       ALTER TABLE schedule_runs DROP COLUMN IF EXISTS authority_instruction, DROP COLUMN IF EXISTS authority_source_message_id, DROP COLUMN IF EXISTS authority_context;
       ALTER TABLE schedules ADD COLUMN IF NOT EXISTS watch jsonb, ADD COLUMN IF NOT EXISTS watch_marker text;
       ALTER TABLE schedules ADD COLUMN IF NOT EXISTS model jsonb;
+      ALTER TABLE schedules ADD COLUMN IF NOT EXISTS default_key text;
+      CREATE TABLE IF NOT EXISTS schedule_defaults (
+        owner_id text NOT NULL, key text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY(owner_id,key)
+      );
       ALTER TABLE schedules ADD COLUMN IF NOT EXISTS skipped jsonb NOT NULL DEFAULT '[]'::jsonb;
       ALTER TABLE schedules DROP COLUMN IF EXISTS delivery_channel, DROP COLUMN IF EXISTS channel_source_id;
       ALTER TABLE schedule_runs ADD COLUMN IF NOT EXISTS skipped jsonb NOT NULL DEFAULT '[]'::jsonb,
@@ -952,6 +988,7 @@ export function createSchedules(dependencies: ScheduleDependencies) {
       baselineObservation: row.baselineObservation,
       watch: row.watch,
       model: row.model,
+      defaultKey: row.defaultKey,
       monthlyUsd: (monthly ?? (await monthlyCosts([row], turnId))).get(row.id) ?? null,
     };
   }
@@ -1190,8 +1227,8 @@ export function createSchedules(dependencies: ScheduleDependencies) {
       }
       const saved = (
         await client.query<ScheduleRow>(
-          `INSERT INTO schedules(id,owner_id,title,prompt,kind,cron,run_at,time_zone,authority,baseline_observation,watch,model)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING ${columns}`,
+          `INSERT INTO schedules(id,owner_id,title,prompt,kind,cron,run_at,time_zone,authority,baseline_observation,watch,model,default_key)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING ${columns}`,
           [
             randomUUID(),
             ownerId,
@@ -1207,6 +1244,7 @@ export function createSchedules(dependencies: ScheduleDependencies) {
               : null,
             input.watch ? JSON.stringify(input.watch) : null,
             input.model ? JSON.stringify(input.model) : null,
+            input.defaultKey ?? null,
           ],
         )
       ).rows[0]!;
@@ -1227,6 +1265,104 @@ export function createSchedules(dependencies: ScheduleDependencies) {
       });
     });
     return value(row, undefined, provenance?.turnId);
+  }
+
+  async function defaultStates(client: Pool | PoolClient = pool) {
+    const connections = (await dependencies.defaults?.connections()) ?? [];
+    const claimed = (
+      await client.query<{ key: string }>('SELECT key FROM schedule_defaults WHERE owner_id=$1', [
+        ownerId,
+      ])
+    ).rows.map((row) => row.key);
+    const states = defaultScheduleKeys.map((key) => {
+      const apps = defaultSchedules[key].email
+        ? connections.filter((item) => emailApps.includes(item.slug))
+        : connections;
+      const state: DefaultScheduleState = claimed.includes(key)
+        ? 'created'
+        : apps.length
+          ? 'ready'
+          : 'waiting';
+      return { key, state, apps };
+    });
+    return states;
+  }
+
+  async function createDefault(
+    client: PoolClient,
+    key: DefaultScheduleKey,
+    apps: Array<{ connectionId: string }>,
+  ) {
+    const claim = await client.query(
+      'INSERT INTO schedule_defaults(owner_id,key) VALUES($1,$2) ON CONFLICT DO NOTHING',
+      [ownerId, key],
+    );
+    if (!claim.rowCount) return false;
+    const { title, prompt, cron, email } = defaultSchedules[key];
+    const watch = email ? apps.map((item) => item.connectionId).slice(0, 10) : [];
+    const model = dependencies.defaults?.model();
+    await create(
+      {
+        title,
+        prompt,
+        cron,
+        kind: 'recurring',
+        timeZone:
+          (await dependencies.defaults?.timeZone()) ??
+          Intl.DateTimeFormat().resolvedOptions().timeZone,
+        defaultKey: key,
+        ...(model ? { model } : {}),
+        ...(watch.length && (await dependencies.watchable?.(watch, client)) ? { watch } : {}),
+      },
+      undefined,
+      client,
+    );
+    return true;
+  }
+
+  async function ensureDefaults() {
+    if (!dependencies.defaults) return;
+    if (!(await defaultStates()).some((item) => item.state === 'ready')) return;
+    await inTransaction(async (client) => {
+      const threadId = await dependencies.defaults!.thread(client);
+      if (!threadId) return;
+      await lockKey(client, `schedules:${ownerId}`);
+      const own = await client.query(
+        'SELECT 1 FROM schedules WHERE owner_id=$1 AND default_key IS NULL LIMIT 1',
+        [ownerId],
+      );
+      if (own.rowCount) return;
+      const made: DefaultScheduleKey[] = [];
+      let app: string | undefined;
+      for (const item of await defaultStates(client)) {
+        if (item.state !== 'ready' || !(await createDefault(client, item.key, item.apps))) continue;
+        made.push(item.key);
+        if (defaultSchedules[item.key].email || !app) app = item.apps[0]!.name;
+      }
+      if (!made.length) return;
+      const alert = made.includes('important-email-alert');
+      const brief = made.includes('morning-brief');
+      const promise = [
+        ...(alert ? ['flag emails that need you'] : []),
+        ...(brief ? ['send a short brief each morning at 8:00'] : []),
+      ].join(' and ');
+      await dependencies.defaults!.say(
+        client,
+        threadId,
+        `${app} is connected. I’ll ${promise}. Tell me if you’d rather I didn’t.`,
+      );
+    }, pool);
+  }
+
+  async function enableDefault(key: DefaultScheduleKey) {
+    return inTransaction(async (client) => {
+      await lockKey(client, `schedules:${ownerId}`);
+      const item = (await defaultStates(client)).find((state) => state.key === key)!;
+      if (item.state === 'waiting')
+        throw invalid(`Connect ${defaultSchedules[key].email ? 'your email' : 'an app'} first.`);
+      if (item.state === 'ready') await createDefault(client, key, item.apps);
+      return { key, state: 'created' as const };
+    }, pool);
   }
 
   async function update(
@@ -1404,6 +1540,12 @@ export function createSchedules(dependencies: ScheduleDependencies) {
           })?.toISOString() ?? null,
       };
     });
+    app.get('/api/schedules/defaults', async () =>
+      (await defaultStates()).map(({ key, state }) => ({ key, state })),
+    );
+    app.post<{ Params: { key: string } }>('/api/schedules/defaults/:key', (request) =>
+      enableDefault(z.enum(defaultScheduleKeys).parse(request.params.key)),
+    );
     app.post('/api/schedules', async (request) => {
       const schedule = await create(request.body);
       const phoneOffer = await dependencies.phoneOffer?.offer();
@@ -1439,6 +1581,7 @@ export function createSchedules(dependencies: ScheduleDependencies) {
     remove,
     history,
     registerRoutes,
+    ensureDefaults,
     validateCreate,
     validateUpdate,
     prepareChange,

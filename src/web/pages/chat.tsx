@@ -10,7 +10,15 @@ import {
   type ComponentProps,
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { ArrowDown, Check, CornerUpLeft, LoaderCircle, Repeat, Route } from '../components/icons';
+import {
+  ArrowDown,
+  CalendarClock,
+  Check,
+  CornerUpLeft,
+  LoaderCircle,
+  Repeat,
+  Route,
+} from '../components/icons';
 import { TraceDrawer } from '../components/trace-drawer';
 import { readUiPreference, writeUiPreference } from '../lib/ui-preferences';
 import type {
@@ -378,6 +386,15 @@ function TaskCards({
       tabIndex={-1}
     >
       <div className="task-suggestions">
+        <p className="task-bubble">
+          I also come with two default schedules, a <strong>morning brief</strong> and an{' '}
+          <strong>important email alert</strong>. They switch on once an app is connected, and you
+          can turn either off.{' '}
+          <button type="button" className="sender-app" onClick={() => navigate('/tasks')}>
+            <CalendarClock className="sender-app-icon" aria-hidden="true" />
+            Check them out
+          </button>
+        </p>
         <p className="task-bubble">{suggestions.intro}</p>
         <div className="task-cards">{suggestions.tasks.map(card)}</div>
         <Rise show={shown} index={suggestions.tasks.length} className="task-follow-up">

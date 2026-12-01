@@ -277,6 +277,103 @@ test(
         UNIQUE(schedule_id,schedule_revision,scheduled_for)`);
       await personal.initialize({ workers: false });
 
+      await t.test(
+        'default schedules are created once when their app connects and can run',
+        async () => {
+          const { validateScheduledInstructions } =
+            await import('../src/server/owner-instructions.ts');
+          const gmail = randomUUID();
+          const slack = randomUUID();
+          let connections: Array<{ slug: string; name: string; connectionId: string }> = [];
+          let greeted = false;
+          const said: string[] = [];
+          const model = {
+            connectionId: randomUUID(),
+            modelId: 'synthetic-light',
+            effort: 'low' as const,
+          };
+          const defaulted = createPersonalService({
+            pool: db.pool,
+            ownerId,
+            scheduler: thread.boss,
+            now: () => clock,
+            enqueueTurn: thread.enqueueTurn,
+            refresh() {},
+            watchable: async (ids) => ids.every((id) => watched.has(id)),
+            validateModel: (choice) => choice,
+            defaults: {
+              connections: async () => connections,
+              timeZone: async () => 'Europe/Lisbon',
+              model: () => model,
+              thread: async (client) =>
+                greeted ? (await thread.lockThread(client, ownerId)).id : null,
+              say: async (_client, _threadId, text) => {
+                said.push(text);
+              },
+            },
+          });
+          const defaults = async () =>
+            (
+              await db.pool.query<{
+                id: string;
+                default_key: string;
+                watch: string[] | null;
+                model: unknown;
+                authority: Parameters<typeof validateScheduledInstructions>[0];
+                enabled: boolean;
+              }>(
+                'SELECT id,default_key,watch,model,authority,enabled FROM schedules WHERE owner_id=$1 AND default_key IS NOT NULL ORDER BY default_key',
+                [ownerId],
+              )
+            ).rows;
+
+          await defaulted.ensureDefaultSchedules();
+          assert.deepEqual(await defaults(), []);
+
+          connections = [{ slug: 'slack', name: 'Slack', connectionId: slack }];
+          await defaulted.ensureDefaultSchedules();
+          assert.deepEqual(await defaults(), []);
+
+          greeted = true;
+          const own = await create({ title: 'Synthetic own schedule', cron: '0 7 * * *' });
+          await defaulted.ensureDefaultSchedules();
+          assert.deepEqual(await defaults(), []);
+          assert.equal((await request('DELETE', `/api/schedules/${own.id}`)).statusCode, 200);
+
+          await defaulted.ensureDefaultSchedules();
+          assert.deepEqual(
+            (await defaults()).map((row) => row.default_key),
+            ['morning-brief'],
+          );
+          assert.equal(said.length, 1);
+
+          watched.set(gmail, 'synthetic-marker');
+          connections = [...connections, { slug: 'gmail', name: 'Gmail', connectionId: gmail }];
+          await defaulted.ensureDefaultSchedules();
+          await defaulted.ensureDefaultSchedules();
+          const created = await defaults();
+          assert.deepEqual(
+            created.map((row) => row.default_key),
+            ['important-email-alert', 'morning-brief'],
+          );
+          assert.equal(said.length, 2);
+          assert.deepEqual(created[0]!.watch, [gmail]);
+          assert.equal(created[1]!.watch, null);
+          for (const row of created) {
+            assert.equal(row.enabled, true);
+            assert.deepEqual(row.model, model);
+            assert.doesNotThrow(() => validateScheduledInstructions(row.authority));
+          }
+
+          for (const row of created)
+            assert.equal((await request('DELETE', `/api/schedules/${row.id}`)).statusCode, 200);
+          await defaulted.ensureDefaultSchedules();
+          assert.deepEqual(await defaults(), []);
+          assert.equal(said.length, 2);
+          watched.delete(gmail);
+        },
+      );
+
       await t.test('a new schedule prices recent chat requests at the selected tier', async () => {
         const { createLedger } = await import('../src/server/ledger.ts');
         const threshold = 272_000;

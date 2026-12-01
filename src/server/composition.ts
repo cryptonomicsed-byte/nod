@@ -1143,6 +1143,29 @@ async function initializeApplication(
     enqueueTurn,
     refresh,
     ownerChannel: (client) => channels?.ownerChannel(client) ?? Promise.resolve('web'),
+    defaults: {
+      connections: async () =>
+        (await integrations.connectedApps()).flatMap(({ slug, name, connectionId }) =>
+          connectionId ? [{ slug, name, connectionId }] : [],
+        ),
+      timeZone: async () => (await getPreferences()).timeZone,
+      model: () => adapters.models?.light() ?? null,
+      thread: async (client) => {
+        const thread = await lockThread(client, ownerId);
+        const greeted = await client.query(
+          "SELECT 1 FROM messages WHERE owner_id=$1 AND thread_id=$2 AND role='assistant' LIMIT 1",
+          [ownerId, thread.id],
+        );
+        return greeted.rowCount ? thread.id : null;
+      },
+      say: async (client, threadId, text) => {
+        await client.query(
+          `INSERT INTO messages(id,owner_id,role,text,thread_id,created_at)
+           VALUES($1,$2,'assistant',$3,$4,GREATEST(now(),(SELECT max(created_at)+interval '1 millisecond' FROM messages WHERE owner_id=$2 AND thread_id=$4)))`,
+          [randomUUID(), ownerId, text, threadId],
+        );
+      },
+    },
     phoneOffer,
     retireScheduleConfirmations: (client, id, waitForSend) => {
       if (!retireScheduleConfirmations) throw new Error('Approvals are not ready.');
@@ -1360,8 +1383,14 @@ async function initializeApplication(
       await sweepExpiredTurns().catch((error) => logFailure('turn_lease_sweep', error));
       await tasks.wakeDue().catch((error) => logFailure('task_wake', error));
     },
-    minute: () =>
-      onboardingSuggestions.offer().catch((error) => logFailure('onboarding_offer_failed', error)),
+    minute: async () => {
+      await personal
+        .ensureDefaultSchedules()
+        .catch((error) => logFailure('default_schedules_failed', error));
+      await onboardingSuggestions
+        .offer()
+        .catch((error) => logFailure('onboarding_offer_failed', error));
+    },
     due: () => proactivity.due(),
   });
   options.starting?.('apps');

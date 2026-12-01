@@ -415,6 +415,7 @@ export function createPersonalService(dependencies: PersonalDependencies) {
     initialize,
     scheduleCache: schedules.scheduleCache,
     listSchedules: schedules.list,
+    ensureDefaultSchedules: schedules.ensureDefaults,
     getSchedule: schedules.get,
     manage,
     recall,

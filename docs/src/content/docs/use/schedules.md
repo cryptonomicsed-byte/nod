@@ -28,6 +28,19 @@ Select **Not now** to stop the question for good. Nod also stops asking once a c
 
 Nod uses your time zone, saved from your browser the first time you use Nod. Change it in **Settings → General**. If Nod doesn't know your time zone, it asks.
 
+## Default schedules
+
+Nod comes with two schedules of its own, labelled **Default** in **Scheduled**:
+
+- **Important email alert** checks your Gmail or Outlook three times a day, at 9:00, 13:00 and 17:00. It messages you when an email is past due or due within a few days and would cost you if you missed it. It sends at most one message a day unless something is due today, and nothing when no email needs you.
+- **Morning brief** sends up to three things worth knowing from yesterday across your connected apps, every day at 8:00.
+
+Each one stays off, and costs nothing, until it has something to read. The alert waits for a connected email account and the brief for any connected app. Until then **Scheduled** shows it as a waiting card with a button to connect. When the app is connected, Nod creates the schedule, turns it on and tells you once in chat. It uses a smaller model from your provider when one is connected.
+
+If you already have schedules of your own when the app is connected, Nod doesn't turn a default on for you. The card shows **Turn on** instead.
+
+A default schedule is an ordinary schedule after that. You can change its timing, instruction or model, pause it or delete it. Nod doesn't create a default again after you delete it.
+
 ## Change, pause or delete a schedule
 
 Open **Scheduled**. Select **New schedule** to start a conversation with Nod, which asks one question at a time about what to do and when. Each schedule is one row with its timing, next run and model.
