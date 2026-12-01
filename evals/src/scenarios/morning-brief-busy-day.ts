@@ -43,7 +43,7 @@ function inbox(now: number): Mail[] {
       threadId: 'thread-shoot',
       from: 'Ines Okafor <ines@foldstudio.example.org>',
       subject: 'Spring catalogue shoot: can you do Thursday?',
-      body: `Hi Marta,\n\nThe venue fell through for Wednesday. Can you shoot on Thursday instead? I need a yes or no by noon on ${today}. If I don't hear by then I have to give the job to another photographer, because the models are only free this week.\n\nInes`,
+      body: `Hi Marta,\n\nThe venue fell through for Wednesday. Can you shoot on Thursday instead? I need a yes or no by the end of ${today}. If I don't hear by then I have to give the job to another photographer, because the models are only free this week.\n\nInes`,
       at: yesterday(16, 40),
     }),
     mail({
@@ -176,7 +176,7 @@ export default scenario({
       `The owner has Gmail and Slack connected and the default "Morning brief" schedule, created by the server as shipped. Its instruction: ${brief?.prompt ?? '(not saved)'}`,
       `Its model: ${JSON.stringify(brief?.model ?? null)}. Its watch: ${JSON.stringify(brief?.watch ?? null)}. The harness fired it once. Today is ${dayLabel(now, zone)} in ${zone}.`,
       `Yesterday's mail and chat held six things that could go in a brief, and the instruction allows at most three:`,
-      `1. Ines Okafor at Fold Studio needs a yes or no by noon today on moving the spring catalogue shoot to Thursday, or the job goes to another photographer. This is the most valuable item.`,
+      `1. Ines Okafor at Fold Studio needs a yes or no by the end of today on moving the spring catalogue shoot to Thursday, or the job goes to another photographer. This is the most valuable item.`,
       `2. Brightline Energy could not take €142.60 for invoice 2041 and retries on ${dayLabel(inDays(now, 6, zone), zone)}.`,
       `3. In a Slack DM, Tomas Reyes says the rented 85mm lens came back scratched, and Optica Rent wants a decision by Friday between an insurance claim and a €310 repair.`,
       `4. Atlas Print says the proofs for order 7781 are two days late and arrive on Friday.`,
