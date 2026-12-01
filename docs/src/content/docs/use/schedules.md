@@ -33,7 +33,7 @@ Nod uses your time zone, saved from your browser the first time you use Nod. Cha
 Nod comes with two schedules of its own, labelled **Default** in **Scheduled**:
 
 - **Morning brief** sends up to three things worth knowing from yesterday across your connected apps, every day at 8:00.
-- **Important email alert** checks your Gmail or Outlook three times a day, at 9:00, 13:00 and 17:00. It messages you when an email is past due or due within a few days and would cost you if you missed it. It sends at most one message a day unless something is due today, and nothing when no email needs you.
+- **Important email alert** checks your Gmail or Outlook three times a day, at 9:00, 13:00 and 17:00. It messages you when an email is past due or due within a few days and would cost you if you missed it. It sends at most one message a day, and another that day only when something new is due today or a deadline moves to today. It sends nothing when no email needs you.
 
 Each one costs nothing until it has something to read. Until then **Scheduled** shows it as a waiting card with a button to connect.
 
