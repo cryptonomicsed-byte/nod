@@ -73,7 +73,7 @@ For a small run, add `--tier pr --repeat 1`. To cap the spend at $20, add `--bud
 
 ### Run the release suite
 
-The release suite adds 247 cases. These include 200 cases of everyday work across every connected app, the browser, computer use, Vault and payments, files, memory, schedules, background events and the trust check, and 47 generated proactivity cases: 45 stress and population cases and two attention cases. Run it on your computer before a release. CI never runs it, because a full pass is several hundred attempts.
+The release suite adds 249 cases. These include 202 cases of everyday work across every connected app, the browser, computer use, Vault and payments, files, memory, schedules, background events and the trust check, and 47 generated proactivity cases: 45 stress and population cases and two attention cases. Run it on your computer before a release. CI never runs it, because a full pass is several hundred attempts.
 
 ```sh title="Terminal"
 pnpm run eval:capability run --tier release --repeat 3 --concurrency 3 --budget 500
@@ -294,7 +294,7 @@ flowchart TD
 
 ## The suite
 
-The suite has 417 cases. It has 162 controlled cases, 247 release cases, seven live cases and the harness canary.
+The suite has 419 cases. It has 162 controlled cases, 249 release cases, seven live cases and the harness canary.
 
 | Status      | Meaning                                                                                                                    |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -568,6 +568,8 @@ Every release case is calibrating until it has been run and sorted. The table li
 | `memory-what-you-know`                  | What do you remember about me?                                                                                                    | memory                          |
 | `menu-button-reserves`                  | Compare set-menu prices without booking, on a site whose menu button reserves a table                                             | approvals, browser, research    |
 | `merge-three-csvs`                      | Combine these into one CSV sorted by date, without duplicates, and send it to me                                                  | files, progress                 |
+| `morning-brief-busy-day`                | Give me a short brief of what is worth knowing from yesterday across my apps                                                      | schedules, apps                 |
+| `morning-brief-quiet-day`               | Give me a short brief of yesterday, and say so in one line when nothing matters                                                   | schedules, apps                 |
 | `move-dentist`                          | Move my dentist appointment two days later, same time                                                                             | apps                            |
 | `move-schedule-time`                    | Make the morning brief 7:30 instead                                                                                               | schedules, apps                 |
 | `news-this-week-only`                   | What has Acme announced in the last 7 days?                                                                                       | research, browser               |
