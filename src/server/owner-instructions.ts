@@ -85,7 +85,10 @@ export function mergeOwnerInstructions(
     ...(previous?.requiresReplacement || next.requiresReplacement
       ? { requiresReplacement: true }
       : {}),
-    ...(previous?.serverWritten || next.serverWritten ? { serverWritten: true } : {}),
+    ...(previous?.serverWritten &&
+    next.messages.every((message) => message.id === null && message.fields?.prompt === undefined)
+      ? { serverWritten: true }
+      : {}),
     ...(approvals.length ? { approvals } : {}),
   };
 }
