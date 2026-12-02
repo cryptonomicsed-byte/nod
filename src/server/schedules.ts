@@ -42,6 +42,7 @@ import {
 import {
   mergeOwnerInstructions,
   ownerEdit,
+  serverInstruction,
   validateInstructionChange,
   type OwnerInstructions,
   type InstructionChange,
@@ -1164,7 +1165,9 @@ export function createSchedules(dependencies: ScheduleDependencies) {
     client: PoolClient,
     input: Record<string, unknown>,
     provenance?: ScheduleProvenance,
+    shipped = false,
   ): Promise<OwnerInstructions | null> {
+    if (shipped) return serverInstruction(String(input.prompt));
     if (!provenance) return ownerEdit(input);
     if (provenance.instructionChange) {
       await validateInstructionChange(client, ownerId, provenance.instructionChange);
@@ -1272,7 +1275,7 @@ export function createSchedules(dependencies: ScheduleDependencies) {
     const created = await transaction(async (client) => {
       await sourceProvenance(client, provenance);
       assertChange(provenance, input);
-      const authorized = await authority(client, input, provenance);
+      const authorized = await authority(client, input, provenance, Boolean(defaultKey));
       const existing = provenance && (await duplicate(client, input));
       if (existing) {
         const updated = input.model

@@ -17,6 +17,7 @@ export interface OwnerInput {
 export interface OwnerInstructions {
   messages: OwnerInput[];
   requiresReplacement?: boolean;
+  serverWritten?: boolean;
   approvals?: Array<{ id: string; at: string; definition: Record<string, unknown> }>;
 }
 
@@ -54,6 +55,13 @@ export function ownerEdit(fields: Record<string, unknown>): OwnerInstructions {
   };
 }
 
+export function serverInstruction(prompt: string): OwnerInstructions {
+  return {
+    messages: [{ id: null, at: new Date().toISOString(), text: prompt, canAuthorize: false }],
+    serverWritten: true,
+  };
+}
+
 export function mergeOwnerInstructions(
   previous: OwnerInstructions | null,
   next: OwnerInstructions,
@@ -77,6 +85,7 @@ export function mergeOwnerInstructions(
     ...(previous?.requiresReplacement || next.requiresReplacement
       ? { requiresReplacement: true }
       : {}),
+    ...(previous?.serverWritten || next.serverWritten ? { serverWritten: true } : {}),
     ...(approvals.length ? { approvals } : {}),
   };
 }
@@ -93,7 +102,7 @@ export function hasOwnerInstructions(
 
 export function validateScheduledInstructions(evidence: OwnerInstructions | null | undefined) {
   if (evidence) validateSavedInstructions(evidence);
-  if (!hasOwnerInstructions(evidence))
+  if (!evidence?.serverWritten && !hasOwnerInstructions(evidence))
     throw Object.assign(
       new Error(
         'The schedule has no saved owner instruction. Supply a complete replacement instruction.',
