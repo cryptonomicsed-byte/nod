@@ -35,12 +35,12 @@ Nod comes with two schedules of its own, labelled **Default** in **Scheduled**:
 - **Morning brief** sends up to three things worth knowing from yesterday across your connected apps, every day at 8:00.
 - **Important email alert** checks your Gmail or Outlook three times a day, at 9:00, 13:00 and 17:00. It messages you when an email is past due or due within a few days and would cost you if you missed it. It sends at most one message a day, and another that day only when something new is due today or a deadline moves to today. It sends nothing when no email needs you.
 
-Each one costs nothing until it has something to read. Until then **Scheduled** shows it as a waiting card with a button to connect.
+Each one costs nothing until its app is connected. Until then **Scheduled** shows it as a waiting card with a button to connect. Once a default is on, each run uses your model like any other schedule.
 
 - **The brief starts for you.** When you connect your first app on a new profile, Nod creates the brief, turns it on and tells you once in chat. It uses a smaller model from your provider when one is connected.
 - **The alert is yours to turn on.** Once your email is connected, its card shows **Turn on**.
 
-On a profile that existed before default schedules, or when you already have schedules of your own, Nod doesn't start either one. Both cards show **Turn on** instead.
+On a profile that existed before default schedules, or when you already have schedules of your own, Nod doesn't start either one. The brief's card shows **Turn on** once any app is connected, and the alert's once your email is.
 
 A default schedule is an ordinary schedule after that. You can change its timing, instruction or model, pause it or delete it. Nod doesn't create a default again after you delete it.
 

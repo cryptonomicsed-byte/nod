@@ -2256,7 +2256,7 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
     ? await analyticsWork(turn).catch(() => undefined)
     : undefined;
   const scheduleDefault =
-    work && turn.source === 'schedule'
+    work?.work_type === 'scheduled'
       ? await dependencies.scheduleDefault?.(turn.id as string).catch(() => undefined)
       : undefined;
   const analyticsProperties = {

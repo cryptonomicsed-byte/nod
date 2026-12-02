@@ -72,6 +72,7 @@ export function scheduleLabel(
     if (/^\d{1,2}$/.test(minute) && /^\d{1,2}(,\d{1,2})+$/.test(hour)) {
       const times = hour
         .split(',')
+        .sort((a, b) => Number(a) - Number(b))
         .map((value) => formatClock(`${value.padStart(2, '0')}:${minute.padStart(2, '0')}`));
       return `Every day at ${times.slice(0, -1).join(', ')} and ${times.at(-1)}`;
     }

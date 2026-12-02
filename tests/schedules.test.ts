@@ -370,10 +370,11 @@ test(
             url: '/api/schedules/defaults/important-email-alert',
           });
           assert.equal(turnOn.statusCode, 200, turnOn.body);
-          await defaultsApp.inject({
+          const again = await defaultsApp.inject({
             method: 'POST',
             url: '/api/schedules/defaults/important-email-alert',
           });
+          assert.equal(again.statusCode, 200, again.body);
           const created = await defaults();
           assert.deepEqual(
             created.map((row) => row.default_key),

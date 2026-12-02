@@ -432,7 +432,7 @@ export function Scheduled({
   useEffect(() => {
     if (hasActiveInactiveSchedule && inactiveGroup.current) inactiveGroup.current.open = true;
   }, [hasActiveInactiveSchedule, showInactiveByDefault]);
-  const empty = Boolean(schedules.data && !schedules.data.some((schedule) => !schedule.defaultKey));
+  const empty = Boolean(schedules.data && !schedules.data.length);
   return (
     <div className="content-page secondary-page tasks-page">
       <PlanToast />

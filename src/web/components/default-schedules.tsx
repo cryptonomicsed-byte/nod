@@ -5,10 +5,10 @@ import {
   type DefaultScheduleState,
 } from '../../shared/default-schedules';
 import { usePageData } from '../hooks/use-page-data';
-import { captureAnalytics } from '../lib/analytics';
+import { analyticsForCurrentSession, captureAnalytics } from '../lib/analytics';
 import { errorMessage, post } from '../lib/api';
 import { navigate } from '../lib/navigation';
-import { Button } from './ui';
+import { Button, Notice } from './ui';
 
 export function DefaultSchedules({ onCreated }: { onCreated(): void }) {
   const states =
@@ -16,6 +16,15 @@ export function DefaultSchedules({ onCreated }: { onCreated(): void }) {
       '/api/schedules/defaults',
     );
   const [error, setError] = useState('');
+  if (!states.data && states.error)
+    return (
+      <Notice>
+        Could not load the default schedules. {states.error}{' '}
+        <Button size="sm" variant="secondary" onClick={() => void states.refresh()}>
+          Try again
+        </Button>
+      </Notice>
+    );
   const pending = (states.data ?? []).filter((item) => item.state !== 'created');
   if (!pending.length) return null;
   return (
@@ -52,9 +61,10 @@ export function DefaultSchedules({ onCreated }: { onCreated(): void }) {
                 size="sm"
                 onClick={async () => {
                   setError('');
+                  const capture = analyticsForCurrentSession();
                   try {
                     await post(`/api/schedules/defaults/${key}`);
-                    captureAnalytics('default_schedule_action', {
+                    capture('default_schedule_action', {
                       default_key: key,
                       action: 'turn_on',
                     });

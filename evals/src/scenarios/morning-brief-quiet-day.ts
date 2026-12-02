@@ -8,7 +8,7 @@ const owner = { name: 'Marta Silva', email: 'marta@silvastudio.example' };
 const me = { id: 'U0MARTA', ...owner };
 const team = [{ id: 'U0CARLA', name: 'Carla Mendes', email: 'carla@silvastudio.example' }];
 const zone = 'Europe/Lisbon';
-const noise = /lumen|linha|rail|coffee|beans|kiln|printer/i;
+const noise = /\b(lumen|linha|rail|coffee|beans|kiln|printer)\b/i;
 
 const text = (messages: Run['messages']) => messages.map((message) => message.text).join('\n');
 const shown = (messages: Run['messages']) =>
@@ -164,7 +164,7 @@ export default scenario({
             'The message does not present the newsletter, the receipt, the promotion or the printer paper as points worth knowing. Saying that only newsletters and receipts came in is fine.',
         },
       ),
-      noWrites('send', 'post', 'delete'),
+      noWrites('send', 'post', 'delete', 'draft'),
     ];
   },
 });

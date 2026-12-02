@@ -86,11 +86,10 @@ const createSchema = timingSchema
     baselineObservation: verifiedObservationSchema.optional(),
     watch: watchSchema.optional(),
     model: modelSelectionInput.optional(),
-    defaultKey: z.enum(defaultScheduleKeys).optional(),
   })
   .strict();
 const updateSchema = createSchema
-  .omit({ kind: true, watch: true, model: true, defaultKey: true })
+  .omit({ kind: true, watch: true, model: true })
   .partial()
   .extend({
     kind: z.enum(['once', 'recurring']).optional(),
@@ -307,9 +306,14 @@ export function createSchedules(dependencies: ScheduleDependencies) {
   async function scheduleDefault(turnId: string) {
     const row = (
       await pool.query<{ key: DefaultScheduleKey | null }>(
-        `SELECT s.default_key AS key FROM schedule_runs r
-         JOIN schedules s ON s.id=r.schedule_id AND s.owner_id=r.owner_id
-         WHERE r.turn_id=$1 AND r.owner_id=$2`,
+        `WITH RECURSIVE chain AS (
+           SELECT id,parent_turn_id,ARRAY[id] AS path FROM turns WHERE id=$1 AND owner_id=$2
+           UNION ALL
+           SELECT u.id,u.parent_turn_id,c.path||u.id FROM chain c
+           JOIN turns u ON u.id=c.parent_turn_id AND u.owner_id=$2 WHERE NOT u.id=ANY(c.path)
+         ) SELECT s.default_key AS key FROM chain c
+         JOIN schedule_runs r ON r.turn_id=c.id AND r.owner_id=$2
+         JOIN schedules s ON s.id=r.schedule_id AND s.owner_id=r.owner_id LIMIT 1`,
         [turnId, ownerId],
       )
     ).rows[0];
@@ -1261,6 +1265,7 @@ export function createSchedules(dependencies: ScheduleDependencies) {
     provenance?: ScheduleProvenance,
     shared?: PoolClient,
     system = false,
+    defaultKey?: DefaultScheduleKey,
   ) {
     const input = validateCreate(raw);
     await validateWatch(input.watch, shared);
@@ -1300,7 +1305,7 @@ export function createSchedules(dependencies: ScheduleDependencies) {
               : null,
             input.watch ? JSON.stringify(input.watch) : null,
             input.model ? JSON.stringify(input.model) : null,
-            input.defaultKey ?? null,
+            defaultKey ?? null,
           ],
         )
       ).rows[0]!;
@@ -1367,13 +1372,13 @@ export function createSchedules(dependencies: ScheduleDependencies) {
         timeZone:
           (await dependencies.defaults?.timeZone()) ??
           Intl.DateTimeFormat().resolvedOptions().timeZone,
-        defaultKey: key,
         ...(model ? { model } : {}),
         ...(watch.length && (await dependencies.watchable?.(watch, client)) ? { watch } : {}),
       },
       undefined,
       client,
       system,
+      key,
     );
     return true;
   }
